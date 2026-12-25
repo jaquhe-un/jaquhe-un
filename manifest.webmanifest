@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "Taller EE: diagnóstico e ingeniería",
+  "short_name": "Taller EE",
+  "description": "Diagnóstico electrónico, repuestos, calculadoras, proyectos y pensum de Ingeniería Eléctrica.",
+  "lang": "es-CO",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0f16",
+  "theme_color": "#0a0f16",
+  "categories": ["productivity", "utilities", "education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Diagnosticar", "url": "./#/diagnostico" },
+    { "name": "Calculadoras", "url": "./#/herramientas" },
+    { "name": "Proyectos", "url": "./#/proyectos" }
+  ]
+}

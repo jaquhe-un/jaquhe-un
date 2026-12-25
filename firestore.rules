@@ -1,0 +1,23 @@
+rules_version = '2';
+// Cambia TU_CORREO@unal.edu.co por tu correo SOLO al pegarlas en la consola de Firebase.
+// No hace falta subir tu correo real al repositorio, que es público.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function soyYo(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email == 'TU_CORREO@unal.edu.co'
+        && request.auth.token.email_verified == true;
+    }
+    match /usuarios/{uid}/{coleccion}/{id} {
+      allow read: if soyYo(uid);
+      allow create, update: if soyYo(uid)
+        && coleccion in ['proyectos', 'reparaciones', 'tiendas', 'estado']
+        && request.resource.data.id == id
+        && request.resource.data.t is int
+        && request.resource.data.sync == request.time;
+      allow delete: if soyYo(uid);
+    }
+    // Todo lo que no está arriba queda denegado.
+  }
+}

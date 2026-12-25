@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Solo se permite código de este sitio y de Google (inicio de sesión), y conexiones a Firebase y Gemini. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com; frame-src https://*.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Taller EE</title>
+<meta name="description" content="Diagnóstico electrónico, repuestos, calculadoras, proyectos y pensum de Ingeniería Eléctrica.">
+<meta name="theme-color" content="#0a0f16">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header>
+  <a id="marca" href="#/inicio" data-ruta="inicio"><img src="icons/icon.svg" width="28" height="28" alt=""></a>
+  <button id="ia" class="btn chico"><span class="ancho">Editar código con IA</span><span class="angosto">Editar</span></button>
+  <a id="sesion" class="btn chico" href="#/ajustes" data-ruta="ajustes">Ajustes</a>
+</header>
+<nav id="menu" aria-label="Módulos"></nav>
+<main id="main"><noscript>Esta app necesita JavaScript.</noscript></main>
+<div id="aviso" role="status" aria-live="polite"></div>
+</body>
+</html>

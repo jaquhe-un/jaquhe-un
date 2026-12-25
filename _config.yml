@@ -1,0 +1,3 @@
+title: Taller EE
+include: [".well-known"]
+exclude: [tests]
