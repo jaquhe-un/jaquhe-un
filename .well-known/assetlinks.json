@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.jaquhe_un.twa",
+        "sha256_cert_fingerprints": ["7E:44:CB:EA:F0:AE:FE:36:6B:FD:B5:9D:6C:F8:FF:6C:D1:8E:41:85:0D:CE:24:21:D0:E0:E2:7E:48:0C:5D:E9"]
+      }
+    }]
