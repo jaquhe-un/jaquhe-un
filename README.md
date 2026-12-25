@@ -64,7 +64,32 @@ La app ya trae la malla de Ingeniería Eléctrica de la UNAL, sede Bogotá (Acue
 }
 ```
 
-`creditos` del componente es la meta exigida. `cuenta: false` lo deja fuera del porcentaje. Si los códigos no cambian, se conservan los estados que marcaste.
+`creditos` del componente es la meta exigida. `cuenta: false` lo deja fuera del porcentaje. Si los códigos no cambian, se conservan las notas y los estados que marcaste.
+
+### 6. Notas, próximo semestre y horarios
+
+- **Notas:** en **Pensum > Historia**, escribe la nota de cada materia. Con 3.0 o más queda aprobada. Para una materia repetida, márcala **Cursando** y escribe la nota nueva: la anterior se conserva. También puedes corregirlas todas tocando el nombre de la materia.
+- **Promedios** (Acuerdo 008 de 2008): el P.A.P.A. usa todas las notas, también las de materias perdidas y repetidas. El promedio académico usa solo la última nota de cada materia. Ambos se ponderan por créditos y cuentan toda materia que tenga nota.
+- **Próximo semestre:** elige las materias tentativas y agrega sus grupos a mano, pegando texto o subiendo un `.txt` o `.json`.
+- **Horarios:** combina los grupos sin cruces, con menos huecos primero. Puedes cambiar el grupo de cada materia y guardar varias opciones.
+
+Texto que se puede pegar o subir:
+
+```
+1000004 Cálculo Diferencial
+Grupo 1
+Profesor: Nombre
+Cupos: 20
+Lunes y miércoles 07:00 a 09:00 404-201
+```
+
+El mismo dato en JSON:
+
+```json
+{ "materias": [ { "codigo": "1000004", "nombre": "Cálculo Diferencial", "creditos": 4, "grupos": [
+  { "grupo": "1", "profesor": "Nombre", "cupos": 20, "horarios": [
+    { "dia": "Lunes", "inicio": "07:00", "fin": "09:00", "aula": "404-201" } ] } ] } ] }
+```
 
 ## Estructura
 
@@ -78,10 +103,10 @@ css/app.css              Colores y diseño
 js/config.js             Nombre, encabezado del PDF y datos de Firebase
 js/app.js                Navegación y arranque
 js/modules/              Una pantalla por archivo
-  inicio  diagnostico  repuestos  herramientas  proyectos  pensum  ajustes  editar-ia
+  inicio  diagnostico  repuestos  herramientas  proyectos  pensum  semestre  ajustes  editar-ia
 js/lib/                  Lógica compartida
   store  cloud  merge    Datos locales, sincronización y fusión
-  calc  eng  proyecto  pensum    Cálculos sin interfaz
+  calc  eng  proyecto  pensum  horario    Cálculos sin interfaz
   gemini  pdf  ui        API de Gemini, cotización y componentes
 js/data/                 Árbol de diagnóstico, tiendas y malla de la UNAL
 vendor/                  Firebase 13.5.1 y jsPDF 4.2.1, copiados para funcionar sin conexión
@@ -97,7 +122,9 @@ Todo se guarda primero en el dispositivo y después sube. Ruta: `usuarios/{uid}/
 | `proyectos` | `nombre`, `tipo` (`personal` o `cliente`), `cliente`, `contacto`, `descripcion`, `fecha`, `fases: [{t, ok}]`, `repuestos: [{desc, cant, valor}]`, `manoObra`, `envio`, `validez`, `notas` |
 | `reparaciones` | `fecha`, `equipo`, `falla`, `mediciones`, `solucion` |
 | `tiendas` | `nombre`, `tipo`, `zona`, `direccion`, `telefono`, `web`, `buscar`, `cats: []`, `nota` |
-| `estado/pensum` | `estados: {codigo: {e, t}}` con `e` = `P`, `C` o `A`; `plan` (solo si lo editaste); `planT` |
+| `estado/pensum` | `estados: {codigo: {e, n, t}}` con `e` = `P`, `C` o `A` y `n` = lista de notas en orden; `plan` (solo si lo editaste); `planT` |
+| `estado/sem-<código>` | Materia tentativa: `codigo`, `nombre`, `creditos`, `incluir`, `grupos: [{grupo, profesor, cupos, horarios: [{dia, inicio, fin, aula}]}]`. `dia` va de 0 (lunes) a 6; las horas, en minutos desde medianoche |
+| `estado/hor-<id>` | Horario guardado: `nombre`, `sel: {codigo: grupo}` |
 
 Todos los documentos llevan `id`, `t` (hora de edición, en ms) y `sync` (hora del servidor).
 

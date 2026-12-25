@@ -48,3 +48,31 @@ export function resumen(plan, estados = {}) {
 
 export const faltantes = (m, plan, estados = {}) => m.prereq.filter((c) => estados[c]?.e !== 'A')
   .map((c) => plan.materias.find((x) => x.codigo === c)?.nombre ?? c);
+
+// Acuerdo 008 de 2008, art. 30: notas de 0.0 a 5.0 con un decimal; las centésimas desde 5 suben a la décima. Vacío o inválido devuelve null.
+export function leerNota(t) {
+  const s = String(t ?? '').trim().replace(',', '.');
+  if (!/^\d(\.\d+)?$/.test(s) || Number(s) > 5) return null;
+  return Math.floor(Number(s) * 10 + 0.5 + 1e-9) / 10;
+}
+
+// Con "Cursando" la nota es un intento nuevo; en otro estado corrige la última.
+export function ponerNota(est, nota, ahora = Date.now()) {
+  const n = [...(est?.n ?? [])];
+  if (est?.e !== 'C') n.pop();
+  if (nota === null) return { ...est, e: est?.e ?? 'P', n, t: ahora };
+  n.push(nota);
+  return { ...est, e: nota >= 3 ? 'A' : 'P', n, t: ahora };
+}
+
+// Arts. 41 y 42: el P.A.P.A. usa todas las notas, incluidas las repetidas; el promedio académico, solo la última de cada materia.
+export function promedios(plan, estados = {}) {
+  let todas = 0, crTodas = 0, ult = 0, crUlt = 0;
+  for (const m of plan.materias) {
+    const n = estados[m.codigo]?.n ?? [];
+    if (!n.length) continue;
+    for (const x of n) { todas += x * m.creditos; crTodas += m.creditos; }
+    ult += n.at(-1) * m.creditos; crUlt += m.creditos;
+  }
+  return { papa: crTodas ? todas / crTodas : null, academico: crUlt ? ult / crUlt : null, creditos: crTodas };
+}

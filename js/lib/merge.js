@@ -16,7 +16,8 @@ export function fusionarPensum(a, b) {
   return { id: 'pensum', t: Math.max(a.t, b.t), estados, plan: plan.plan ?? null, planT: plan.planT ?? 0 };
 }
 
-export const fusionar = (col, a, b) => (col === 'estado' ? fusionarPensum(a, b) : masReciente(a, b));
+// En 'estado' también viven las materias tentativas y los horarios, que son registros normales.
+export const fusionar = (col, a, b) => (col === 'estado' && (a ?? b)?.id === 'pensum' ? fusionarPensum(a, b) : masReciente(a, b));
 
 // Comparación independiente del orden de las claves (Firestore no conserva el orden).
 export function iguales(a, b) {
