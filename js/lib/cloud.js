@@ -6,6 +6,10 @@ let fa, fs, auth, db, usuario = null, estado = nubeConfigurada ? 'cargando' : 's
 const oyentes = new Set();
 export const alCambiarSesion = (fn) => oyentes.add(fn);
 export const sesion = () => ({ usuario, estado, detalle });
+// El dueño es la cuenta que aceptan las reglas de Firestore: así ningún correo queda escrito en este repositorio público.
+// Se recuerda en el dispositivo para que la app completa también abra sin conexión. Sin Firebase configurado no hay a quién pedirle sesión.
+// shortcut: esto solo oculta pantallas; los datos los protegen las reglas. Un sitio con contenido secreto necesitaría un servidor.
+export const accesoTotal = () => !nubeConfigurada || !!store.ajuste('dueno');
 function poner(e, d = '') { estado = e; detalle = d; oyentes.forEach((fn) => fn()); }
 
 export async function iniciar() {
@@ -25,6 +29,7 @@ export async function iniciar() {
     }
     fa.onAuthStateChanged(auth, (u) => {
       usuario = u;
+      if (store.ajuste('dueno') !== u?.uid) store.guardarAjuste('dueno', '');
       if (u) sincronizar(); else if (estado !== 'no-autorizado') poner('fuera');
     });
   } catch (e) {
@@ -51,8 +56,11 @@ export async function entrar() {
 }
 
 export async function salir({ limpiar }) {
+  // Primero se suelta el usuario: así una sincronización a medias no vuelve a escribir lo que se borra aquí.
+  usuario = null;
+  // La clave de Gemini se edita en Ajustes, que ya no la muestra sin sesión.
+  if (limpiar) { store.vaciarLocal(); store.guardarAjuste('gemini', ''); }
   await fa.signOut(auth);
-  if (limpiar) store.vaciarLocal();
 }
 
 let enCurso = null, otraVez = false;
@@ -67,16 +75,19 @@ export function sincronizar() {
 }
 
 async function ciclo() {
-  const uid = usuario.uid;
+  const uid = usuario.uid, sigue = () => usuario?.uid === uid;
   poner('sincronizando');
   try {
     // 1. Bajar primero y fusionar, para no pisar cambios hechos en otro dispositivo.
     const cur = store.cursor(uid);
+    // Primera vez de esta cuenta en el dispositivo: lo que ya había se sube a ella, aunque antes se hubiera subido a otra.
+    if (!Object.keys(cur).length) store.marcarTodo();
     for (const col of store.COLECCIONES) {
       const ref = fs.collection(db, 'usuarios', uid, col);
       // El margen de 1 minuto cubre escrituras que se confirmaron fuera de orden.
       const desde = fs.Timestamp.fromMillis(Math.max(0, (cur[col] ?? 0) - 60000));
       const snap = await fs.getDocs(fs.query(ref, fs.where('sync', '>', desde)));
+      if (!sigue()) return;
       store.recibir(col, snap.docs.map((d) => {
         const { sync, ...r } = d.data();
         cur[col] = Math.max(cur[col] ?? 0, sync.toMillis());
@@ -84,16 +95,20 @@ async function ciclo() {
       }));
     }
     store.guardarCursor(uid, cur);
+    store.guardarAjuste('dueno', uid);
     // 2. Subir lo pendiente.
     // shortcut: si dos dispositivos suben el mismo registro en el mismo segundo gana el último; usar runTransaction si algún día hay varios usuarios.
     for (const p of store.pendientes()) {
+      if (!sigue()) return;
       await fs.setDoc(fs.doc(db, 'usuarios', uid, p.col, p.id), { ...p.reg, sync: fs.serverTimestamp() });
       store.subido(p);
     }
-    poner('al-dia');
+    if (sigue()) poner('al-dia');
   } catch (e) {
+    if (!sigue()) return;
     if (e.code === 'permission-denied') {
       usuario = null;
+      store.guardarAjuste('dueno', '');
       poner('no-autorizado', 'Las reglas de Firestore no aceptan esta cuenta. Entra con el correo que escribiste en firestore.rules, o revisa que las hayas publicado.');
       await fa.signOut(auth);
     } else if (!navigator.onLine || e.code === 'unavailable') {

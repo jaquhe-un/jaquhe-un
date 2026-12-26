@@ -1,4 +1,5 @@
 import { html, pintar, delegar, aviso, copiar, dialogo, preguntar, mostrarPrompt, hoy, fecha } from '../lib/ui.js';
+import { cabecera, dibujo, dibujoRepuesto } from '../lib/dibujos.js';
 import * as store from '../lib/store.js';
 import { TIPOS, NODOS, EQUIPO } from '../data/arboles.js';
 import * as gemini from '../lib/gemini.js';
@@ -47,8 +48,8 @@ function portada() {
   return html`
   <form class="tarjeta" data-submit="empezar">
     <h2>Nuevo diagnóstico</h2>
-    <fieldset><legend>Tipo de equipo</legend><div class="opciones">
-      ${TIPOS.map((t) => html`<label class="opcion"><input type="radio" name="tipo" value="${t.id}" ${S.tipo === t.id ? html`checked` : ''}><span>${t.nombre}</span></label>`)}
+    <fieldset><legend>Tipo de equipo</legend><div class="opciones equipos">
+      ${TIPOS.map((t) => html`<label class="equipo"><span class="lamina">${dibujo(t.id)}</span><input type="radio" name="tipo" value="${t.id}" ${S.tipo === t.id ? html`checked` : ''}><span>${t.nombre}</span></label>`)}
     </div></fieldset>
     <label>Marca y modelo <input name="modelo" value="${S.modelo}" placeholder="Lo que diga la etiqueta" autocomplete="off"></label>
     <label>Síntoma <textarea name="sintoma" rows="3" placeholder="Qué hace, qué no hace y desde cuándo">${S.sintoma}</textarea></label>
@@ -63,12 +64,13 @@ function portada() {
     <button class="btn pri grande">Empezar diagnóstico</button>
   </form>
   <details class="tarjeta"><summary>Cómo usar el 2C53T y la fuente</summary>
-    <dl class="guia">${EQUIPO.map(([a, b]) => html`<dt>${a}</dt><dd>${b}</dd>`)}</dl></details>`;
+    <dl class="guia">${EQUIPO.map(([a, b]) => html`<dt>${a}</dt><dd>${dibujo(instrumento(a), 'mini')}${b}</dd>`)}</dl></details>`;
 }
 
-const medida = (m) => html`<dl class="medida">
+const instrumento = (con) => (/generador/i.test(con) ? 'generador' : /oscilo/i.test(con) ? 'osciloscopio' : /fuente/i.test(con) ? 'laboratorio' : 'multimetro');
+const medida = (m) => html`<div class="instrumento"><span class="lamina">${dibujo(instrumento(m.con))}</span><dl class="medida">
   <dt>Instrumento</dt><dd>${m.con}</dd><dt>Conexión</dt><dd>${m.puntas}</dd>
-  <dt>Ajuste</dt><dd>${m.ajuste}</dd><dt>Debe dar</dt><dd class="espera">${m.espera}</dd></dl>`;
+  <dt>Ajuste</dt><dd>${m.ajuste}</dd><dt>Debe dar</dt><dd class="espera">${m.espera}</dd></dl></div>`;
 
 const hipotesis = (hs) => (hs?.length ? html`<div class="hipotesis"><h3>Causas probables</h3>${hs.map((h) => html`<div><span>${h.causa}</span><b>${h.p}%</b><div class="barra" aria-hidden="true"><i style="width:${h.p}%"></i></div></div>`)}</div>` : '');
 
@@ -76,17 +78,17 @@ function paso() {
   const n = S.actual;
   const cab = html`<div class="fila entre"><p class="suave">${tipoDe().nombre}${S.modelo ? ` · ${S.modelo}` : ''} · ${S.modo}</p><button class="btn chico" data-click="reiniciar">Empezar de nuevo</button></div>
     ${S.foto ? html`<details class="fotoPaso"><summary>Ver foto</summary><img src="${S.foto.url}" width="${S.foto.w}" height="${S.foto.h}" alt="Foto del equipo que estás diagnosticando"></details>` : ''}`;
-  if (S.cargando) return html`${cab}<div class="tarjeta" role="status"><p>Gemini está eligiendo el siguiente paso…</p><button class="btn" data-click="cancelar">Cancelar</button></div>${historial()}`;
+  if (S.cargando) return html`${cab}<div class="tarjeta" role="status">${dibujo('senal', 'pensando')}<p>Gemini está eligiendo el siguiente paso…</p><button class="btn" data-click="cancelar">Cancelar</button></div>${historial()}`;
   if (S.error) {
     return html`${cab}<div class="tarjeta mal" role="alert"><h2>No hubo respuesta</h2><p>${S.error}</p><div class="fila">
       <button class="btn pri" data-click="reintentar">Reintentar</button><button class="btn" data-click="aOffline">Seguir offline</button><button class="btn" data-click="prompt">Generar prompt</button></div></div>${historial()}`;
   }
   if (n.falla) {
-    return html`${cab}<article class="tarjeta resultado"><p class="suave">Falla más probable</p><h2>${n.falla}</h2>
+    return html`${cab}<article class="tarjeta resultado"><div class="conDibujo"><span class="lamina">${dibujo('revisar')}</span><div><p class="suave">Falla más probable</p><h2>${n.falla}</h2></div></div>
       ${n.cuidado ? html`<p class="cuidado">${n.cuidado}</p>` : ''}
       <h3>Por qué</h3><p>${n.causa}</p><h3>Qué hacer</h3><p>${n.solucion}</p>
       ${hipotesis(n.hipotesis)}
-      ${n.repuestos?.length ? html`<h3>Repuestos</h3><div class="fila">${n.repuestos.map((r) => html`<a class="btn chico" href="#/repuestos?q=${encodeURIComponent(r)}">${r}</a>`)}</div>` : ''}
+      ${n.repuestos?.length ? html`<h3>Repuestos</h3><div class="fila">${n.repuestos.map((r) => html`<a class="btn chico" href="#/repuestos?q=${encodeURIComponent(r)}">${dibujoRepuesto(r)}${r}</a>`)}</div>` : ''}
       <div class="fila sep"><button class="btn pri" data-click="registrar">Guardar en el historial</button>
       <button class="btn" data-click="prompt">Generar prompt</button>${S.pasos.length ? html`<button class="btn" data-click="atras">Volver un paso</button>` : ''}</div></article>${historial()}`;
   }
@@ -117,7 +119,7 @@ function registros() {
 const lista = (l, hay) => (l.length ? html`${l.map((r) => html`<article class="tarjeta reg"><div class="fila entre"><h3>${r.equipo}</h3><time class="suave">${fecha(r.fecha)}</time></div>
     <dl class="ficha"><dt>Falla</dt><dd>${r.falla}</dd>${r.mediciones ? html`<dt>Mediciones</dt><dd>${r.mediciones}</dd>` : ''}${r.solucion ? html`<dt>Solución</dt><dd>${r.solucion}</dd>` : ''}</dl>
     <div class="fila"><button class="btn chico" data-click="editarRegistro" data-id="${r.id}">Editar</button><button class="btn chico" data-click="copiarUno" data-id="${r.id}">Copiar</button><button class="btn chico" data-click="borrarRegistro" data-id="${r.id}">Borrar</button></div></article>`)}`
-  : html`<p class="vacio">${hay ? 'Ninguna reparación coincide con la búsqueda.' : 'Aún no hay reparaciones. Termina un diagnóstico y guárdalo, o agrega una a mano.'}</p>`);
+  : html`<p class="vacio">${dibujo('revisar')}${hay ? 'Ninguna reparación coincide con la búsqueda.' : 'Aún no hay reparaciones. Termina un diagnóstico y guárdalo, o agrega una a mano.'}</p>`);
 
 function formRegistro(r) {
   const d = dialogo(html`<h2>${r.id ? 'Editar reparación' : 'Guardar reparación'}</h2><form data-submit="ok">
@@ -131,7 +133,7 @@ function formRegistro(r) {
 }
 
 function dibujar() {
-  pintar(raiz, html`<h1>Diagnóstico</h1>
+  pintar(raiz, html`${vista === 'diagnosticar' && S.actual ? html`<h1>Diagnóstico</h1>` : cabecera('diagnostico', 'Diagnóstico', 'Mide, responde y encuentra la falla.')}
     <div class="pestanas"><button data-click="ver" data-v="diagnosticar" aria-pressed="${String(vista === 'diagnosticar')}">Diagnosticar</button><button data-click="ver" data-v="historial" aria-pressed="${String(vista === 'historial')}">Historial</button></div>
     <div id="cuerpo">${vista === 'historial' ? registros() : S.actual || S.cargando || S.error ? paso() : portada()}</div>`);
 }

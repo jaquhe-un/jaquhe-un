@@ -5,10 +5,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { leer, mostrar } from '../js/lib/eng.js';
 import * as K from '../js/lib/calc.js';
 import { fusionar, iguales } from '../js/lib/merge.js';
-import { validarPlan, resumen, faltantes } from '../js/lib/pensum.js';
+import { validarPlan, resumen, faltantes, leerNota, ponerNota, promedios } from '../js/lib/pensum.js';
+import { importar, generar, chocan } from '../js/lib/horario.js';
 import { totales, avance } from '../js/lib/proyecto.js';
 import { NODOS, TIPOS } from '../js/data/arboles.js';
 import { TIENDAS, enlaceBusqueda } from '../js/data/tiendas.js';
+import { CALCULADORAS, smd, condensador, comercial, recta, rtd, rtdInversa, mosfet, leerPuntos, AWG } from '../js/data/calculadoras.js';
+import { PINOUTS } from '../js/data/pinouts.js';
+import { RECURSOS } from '../js/data/recursos.js';
 import { MODULOS } from '../js/modules/editar-ia.js';
 
 const cerca = (a, b, e = 1e-3) => assert.ok(Math.abs(a - b) <= Math.abs(b) * e, `${a} no es ${b}`);
@@ -109,4 +113,139 @@ test('el service worker incluye todos los archivos y el editor apunta a archivos
   const disco = ['css', 'fonts', 'icons', 'js', 'vendor'].flatMap((d) => readdirSync(new URL(d, raiz), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith('.txt')).map((f) => `${f.parentPath.replace(/\/$/, '').slice(raiz.pathname.length)}/${f.name}`));
   assert.deepEqual(disco.filter((f) => !lista.includes(f)), []);
   for (const f of [...lista, ...Object.values(MODULOS).flatMap((m) => m[1])]) readFileSync(new URL(f, raiz));
+});
+
+test('notas, P.A.P.A. y promedio académico', () => {
+  for (const [t, v] of [['3,5', 3.5], ['2.95', 3], ['2.94', 2.9], ['5', 5], ['0', 0], ['5.1', null], ['45', null], ['', null], ['a', null]]) assert.equal(leerNota(t), v, t);
+  let e = ponerNota(undefined, 2, 1);
+  assert.deepEqual(e, { e: 'P', n: [2], t: 1 });
+  e = ponerNota({ ...e, e: 'C' }, 4, 2);
+  assert.deepEqual(e, { e: 'A', n: [2, 4], t: 2 });
+  assert.deepEqual(ponerNota(e, 4.5, 3).n, [2, 4.5]);
+  assert.deepEqual(ponerNota(e, null, 3).n, [2]);
+  const plan = { materias: [{ codigo: 'a', creditos: 4 }, { codigo: 'b', creditos: 2 }, { codigo: 'c', creditos: 3 }] };
+  const p = promedios(plan, { a: { n: [2, 4] }, b: { n: [5] }, c: { e: 'C' } });
+  cerca(p.papa, 34 / 10); cerca(p.academico, 26 / 6); assert.equal(p.creditos, 10);
+  assert.equal(promedios(plan, {}).papa, null);
+});
+
+test('las materias tentativas se fusionan como registros completos', () => {
+  const a = { id: 'sem-1', t: 1, nombre: 'x' }, b = { id: 'sem-1', t: 2, nombre: 'y' };
+  assert.deepEqual(fusionar('estado', a, b), b);
+  assert.deepEqual(fusionar('estado', b, a), b);
+  assert.deepEqual(fusionar('estado', undefined, a), a);
+});
+
+test('lee horarios en texto y JSON', () => {
+  const t = importar(`Cálculo Diferencial (1000004-B)
+4 créditos
+Grupo 1
+Profesor: Ana Pérez.
+Cupos disponibles: 12
+Lunes y miércoles 07:00 a 09:00 404-201
+Grupo 2
+MARTES de 14:00 a 16:00.
+SALÓN 405-103
+JUEVES de 14:00 a 16:00.
+2015734 Programación
+Grupo 1
+Viernes 2 a 4 pm`);
+  assert.deepEqual(t.errores, []);
+  const [c, p] = t.materias;
+  assert.equal(c.codigo, '1000004'); assert.equal(c.nombre, 'Cálculo Diferencial'); assert.equal(c.creditos, 4);
+  assert.deepEqual(c.grupos[0], { grupo: '1', profesor: 'Ana Pérez', cupos: 12, horarios: [{ dia: 0, aula: '404-201', inicio: 420, fin: 540 }, { dia: 2, aula: '404-201', inicio: 420, fin: 540 }] });
+  assert.deepEqual(c.grupos[1].horarios.map((h) => [h.dia, h.inicio, h.fin]), [[1, 840, 960], [3, 840, 960]]);
+  assert.deepEqual(p.grupos[0].horarios, [{ dia: 4, aula: '', inicio: 840, fin: 960 }]);
+  const j = importar('[{"nombre":"X","codigo":"1","creditos":"3","grupos":[{"grupo":"Grupo 1","cupos":"5","profesor":"","jornada":"","horarios":[{"inicio":"10:00","fin":"12:00","dia":"MIÉRCOLES"}]}]}]');
+  assert.deepEqual(j.errores, []); assert.equal(j.materias[0].grupos[0].grupo, '1'); assert.equal(j.materias[0].grupos[0].horarios[0].dia, 2);
+  for (const malo of ['{', 'hola', '[{"codigo":"1","grupos":[{"horarios":[{"dia":"lunes","inicio":"9:00","fin":"8:00"}]}]}]', '[null]']) assert.ok(importar(malo).errores.length, malo);
+});
+
+test('genera horarios sin cruces y respeta los filtros', () => {
+  const g = (grupo, ...h) => ({ grupo, horarios: h.map(([dia, i, f]) => ({ dia, inicio: i * 60, fin: f * 60 })) });
+  const A = { codigo: 'a', nombre: 'A', grupos: [g('1', [0, 7, 9]), g('2', [0, 14, 16])] };
+  const B = { codigo: 'b', nombre: 'B', grupos: [g('1', [0, 8, 10]), g('2', [0, 9, 11]), g('v')] };
+  const r = generar([A, B]);
+  assert.equal(r.horarios.length, 5);
+  assert.equal(r.horarios[0].huecos, 0);
+  for (const { sel } of r.horarios) assert.ok(!chocan(A.grupos.find((x) => x.grupo === sel.a), B.grupos.find((x) => x.grupo === sel.b)));
+  assert.equal(generar([A, B], { desde: 600 }).horarios.length, 1);
+  assert.match(generar([A], { libres: [0] }).motivo, /A/);
+  assert.match(generar([{ ...A, grupos: [A.grupos[0]] }, { ...B, grupos: [B.grupos[0]] }]).motivo, /se cruzan/);
+});
+
+// Resultado de una calculadora con sus valores de ejemplo, cambiando los que se indiquen.
+const correr = (id, cambios = {}) => {
+  const d = CALCULADORAS.find((x) => x.id === id), op = Object.fromEntries([...(d.op ?? [])].reverse().map(([k, o]) => [k, o[0][0]])), e = { ...op, ...cambios }, v = { ...e };
+  for (const [k, , u, x, o = ''] of typeof d.c === 'function' ? d.c(e) : d.c) { const t = e[k] ?? x; v[k] = Array.isArray(u) || o === 't' ? t : o === 'p' ? leerPuntos(t) : o === 'l' ? t.split(' ').map(leer) : leer(t); }
+  return d.f(v);
+};
+const valor = (id, c, i = 0) => correr(id, c).r[i][1];
+
+test('todas las calculadoras dan resultado con su ejemplo en todos los modos', () => {
+  for (const d of CALCULADORAS) {
+    const ks = [...new Set((d.op ?? []).map(([k]) => k))];
+    for (const m of ks.length ? d.op.flatMap(([, o]) => o.map(([v]) => v)) : ['']) {
+      const r = correr(d.id, ks.length ? { [ks[0]]: m } : {});
+      assert.ok(r.r?.length, `${d.id} ${m}: ${r.error}`);
+      assert.ok(!/NaN|undefined|—/.test(JSON.stringify(r)), `${d.id} ${m}: ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+test('calculadoras contra valores conocidos', () => {
+  for (const [c, v] of [['103', 10000], ['4702', 47000], ['4R7', 4.7], ['R22', 0.22], ['01C', 10000], ['68X', 49.9], ['000', 0]]) assert.equal(smd(c).ohm, v, c);
+  for (const c of ['', 'R', '97A', 'abc', '10310']) assert.equal(smd(c), null, c);
+  for (const [c, v] of [['104', 1e-7], ['104K', 1e-7], ['2A473J', 47e-9], ['4R7C', 4.7e-12], ['22', 22e-12], ['5', 5e-12]]) cerca(condensador(c).f, v);
+  assert.equal(condensador('1H104K').v, 50); assert.equal(condensador('zz'), null);
+  assert.equal(comercial(4600), 4700); assert.equal(comercial(4710, 'arriba'), 5100); assert.equal(comercial(990), 1000); assert.equal(comercial(95, 'arriba'), 100); assert.equal(comercial(99, 'abajo'), 91);
+  cerca(rtd(100, 100), 138.5055, 1e-5); cerca(rtd(-100, 100), 60.2558, 1e-5); cerca(rtdInversa(60.2558, 100), -100, 1e-4);
+  cerca(AWG.find((x) => x.t === '12').a, 3.309); cerca(AWG.find((x) => x.t === '4/0').d, 11.684);
+  assert.equal(valor('yd', { m: 'dy', a: '30', b: '30', c: '30' }), '10 Ω'); assert.equal(valor('yd', { m: 'yd', a: '10', b: '10', c: '10' }), '30 Ω');
+  assert.equal(valor('yd', { m: 'dy', a: '10', b: '20', c: '30' }), '5 Ω');
+  assert.equal(valor('rms', { x: '170' }), '120.2 V'); assert.equal(valor('rms', { w: 'pwm', x: '10', d: '25' }), '5 V');
+  assert.equal(valor('opamp', { m: 'inv' }), '-1 V'); assert.equal(valor('opamp', { m: 'no' }), '1.1 V'); assert.equal(valor('opamp', { m: 'inv', a: '5' }), '-12 V');
+  assert.match(valor('ne555', { a: '1k', b: '10k', c: '10u' }), /^6\.8\d+ Hz/); assert.equal(valor('rango'), '50');
+  assert.equal(valor('adc', { v: '2.5' }), '512'); assert.equal(valor('adc', { v: '9' }), '1023');
+  assert.match(valor('pcb', { i: '2', t: '10', o: '1' }), /^0[.,]78/); assert.match(valor('caida'), /^3\.80\d? V \(3\.2%\)/);
+  assert.equal(valor('potencia', { q: '0.95' }, 4), '404.5 var'); assert.ok(correr('potencia', { q: '0.5' }).error);
+  assert.match(valor('bateria'), /^32 horas/); assert.ok(correr('led', { v: '2', f: '3' }).error); assert.ok(correr('zener', { a: '4' }).error);
+});
+
+test('caracterización: recupera los parámetros con que se generaron las mediciones', () => {
+  cerca(parseFloat(valor('mosfet', { m: 'vth' })), 2.1); assert.equal(valor('mosfet', { m: 'vth' }, 1), '100 mA/V²');
+  assert.match(valor('mosfet', { m: 'lambda' }), /^0[.,]02 /); assert.equal(valor('mosfet', { m: 'rds' }), '44 mΩ');
+  assert.match(valor('bjt', { m: 'is' }), /^9\.\d+×10⁻¹⁵ A$/); assert.match(valor('bjt', { m: 'is' }, 1), /^(1|0[.,]99\d*|1[.,]00\d*)$/); assert.equal(valor('bjt', { m: 'early' }), '80 V');
+  assert.match(valor('bjt', { m: 'beta' }), /^184/); assert.equal(correr('bjt', { m: 'beta', ce: '0.1' }).r[4][1], 'Saturación');
+  assert.ok(correr('mosfet', { m: 'vth', pv: '2 1m' }).error); assert.ok(correr('bjt', { m: 'is', pi: '0.6 1m\n0.6 2m' }).error); assert.ok(correr('mosfet', { m: 'vth', pv: '2 x\n3 4m' }).error);
+  leerPuntos('2,5 8m\n2.7;18m\n\n2.9, 32m').forEach(([x, y], i) => { cerca(x, [2.5, 2.7, 2.9][i]); cerca(y, [0.008, 0.018, 0.032][i]); });
+  assert.equal(mosfet({ vgs: 1, vds: 5, vth: 2, k: 1 }).region, 'Corte'); cerca(mosfet({ vgs: 4, vds: 1, vth: 2, k: 1 }).id, 1.5); cerca(mosfet({ vgs: 4, vds: 5, vth: 2, k: 1 }).id, 2);
+  cerca(recta([[0, 1], [1, 3]]).m, 2);
+});
+
+test('pinouts y recursos: tablas completas e identificadores únicos', () => {
+  const ids = [...PINOUTS, ...RECURSOS, ...CALCULADORAS].map((x) => x.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const f of [...PINOUTS, ...RECURSOS]) for (const t of f.tablas ?? []) {
+    if (t.dip) { assert.equal(t.dip.length % 2, 0, t.t); continue; }
+    if (t.vista) { const p = t.vista.flat(); assert.equal(new Set(p).size, p.length, t.t); continue; }
+    for (const r of t.filas) { assert.equal(r.length, t.cols.length, `${f.id} ${t.t}: ${r}`); assert.ok(r.every((x) => typeof x === 'string'), `${f.id} ${r}`); }
+  }
+  const n = (id, i) => PINOUTS.find((x) => x.id === id).tablas[i].filas.length;
+  for (const [id, i, k] of [['hdmi', 1, 19], ['hdmi', 2, 19], ['hdmi', 3, 19], ['displayport', 0, 20], ['dvi', 0, 24], ['vga', 1, 15], ['scart', 0, 21], ['atx', 1, 24], ['sata', 1, 40], ['gpib', 0, 24], ['pci', 0, 62], ['pcie', 0, 18], ['obd', 1, 16], ['apple30', 0, 30], ['pdmi', 0, 30], ['pares25', 0, 25], ['raspberry', 0, 20], ['jtag', 0, 20], ['lcd', 0, 16], ['juego', 0, 15]]) assert.equal(n(id, i), k, `${id} ${i}`);
+  assert.equal(RECURSOS.find((x) => x.id === 'din47100').tablas[0].filas.length, 44);
+});
+
+test('cada calculadora, conector, tabla, equipo y categoría tiene su dibujo', async () => {
+  const { dibujo, dibujoMateria, dibujoRepuesto, cabecera } = await import('../js/lib/dibujos.js');
+  const { TIPOS, NODOS } = await import('../js/data/arboles.js');
+  const { CATEGORIAS } = await import('../js/data/tiendas.js');
+  const ids = [...CALCULADORAS, ...PINOUTS, ...RECURSOS, ...TIPOS].map((x) => x.id).concat(CATEGORIAS, 'colores', 'ohm', 'divisor', 'impedancia', 'filtros');
+  for (const id of ids) assert.match(String(dibujo(id)), /^<svg.*<\/svg>$/s, id);
+  for (const n of Object.values(NODOS)) for (const r of n.repuestos ?? []) assert.ok(String(dibujoRepuesto(r)), r);
+  assert.equal(dibujo('constructor'), ''); assert.ok(String(dibujoMateria('Materia sin regla')));
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const todo = ids.map((i) => dibujo(i)).join('') + ['inicio', 'diagnostico', 'repuestos', 'herramientas', 'proyectos', 'pensum', 'ajustes'].map((r) => cabecera(r, r)).join('');
+  for (const [, v] of todo.matchAll(/var\((--d-\w+)\)/g)) assert.ok(css.includes(`${v}:`), v);
+  assert.ok(!/undefined|NaN/.test(todo));
 });

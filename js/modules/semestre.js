@@ -1,5 +1,6 @@
 // Pestañas "Próximo semestre" y "Horarios" del Pensum. Cada materia tentativa es un registro 'sem-<código>' y cada horario guardado un 'hor-<id>' en la colección estado.
 import { html, pintar, delegar, aviso, dialogo, preguntar, mostrarPrompt } from '../lib/ui.js';
+import { dibujo, dibujoMateria } from '../lib/dibujos.js';
 import * as store from '../lib/store.js';
 import { faltantes } from '../lib/pensum.js';
 import { DIAS, hora, importar, validarMateria, chocan, generar } from '../lib/horario.js';
@@ -28,10 +29,10 @@ function verTentativas() {
   return html`<section class="tarjeta"><div class="fila entre"><h2>Materias tentativas</h2><b>${cr} créditos</b></div>
       ${van.length && cr < MIN_CREDITOS ? html`<p class="cuidado">Con estas materias no llegas a los ${MIN_CREDITOS} créditos mínimos por semestre.</p>` : ''}
       ${ms.length ? html`<ul>${ms.map((m) => html`<li class="tentativa"><input type="checkbox" data-change="sIncluir" data-c="${m.codigo}" ${m.incluir ? html`checked` : ''} aria-label="Incluir ${m.nombre} en el horario">
-        <div class="mt"><button class="enlace" data-click="sEditar" data-c="${m.codigo}">${m.nombre}</button><small class="suave"><span class="mono">${m.codigo}</span> · ${m.creditos} cr · ${m.grupos.length ? grupos(m.grupos.length) : 'Sin horarios todavía'}</small></div>
+        <div class="conMini">${dibujoMateria(m.nombre)}<div class="mt"><button class="enlace" data-click="sEditar" data-c="${m.codigo}">${m.nombre}</button><small class="suave"><span class="mono">${m.codigo}</span> · ${m.creditos} cr · ${m.grupos.length ? grupos(m.grupos.length) : 'Sin horarios todavía'}</small></div></div>
         <button class="btn chico" data-click="sEditar" data-c="${m.codigo}" aria-label="${m.grupos.length ? 'Editar' : 'Agregar horarios de'} ${m.nombre}">${m.grupos.length ? 'Editar' : 'Agregar horarios'}</button></li>`)}</ul>
         <p class="suave">Las que desmarques se quedan en la lista, pero no entran en los horarios.</p>`
-    : html`<p class="vacio">Elige abajo las materias que quieres ver el otro semestre.</p>`}
+    : html`<p class="vacio">${dibujo('libro')}Elige abajo las materias que quieres ver el otro semestre.</p>`}
     </section>
     <section class="tarjeta"><h2>Agregar materia</h2>
       <form class="fila" data-submit="sAgregar"><select name="codigo" required aria-label="Materia del pensum"><option value="">Elige una del pensum</option>
@@ -154,7 +155,7 @@ function verHorarios() {
   const todas = tentativas().filter((m) => m.incluir), ms = todas.filter((m) => m.grupos.length), sin = todas.filter((m) => !m.grupos.length);
   const lista = guardados();
   const abiertos = lista.length ? html`<section class="tarjeta"><h2>Horarios guardados</h2><ul>${lista.map((h) => html`<li class="fila entre guardado"><span>${h.nombre}</span><span class="fila"><button class="btn chico" data-click="sAbrir" data-id="${h.id}" aria-label="Abrir ${h.nombre}">Abrir</button><button class="btn chico peligro" data-click="sBorrar" data-id="${h.id}" aria-label="Borrar ${h.nombre}">Borrar</button></span></li>`)}</ul></section>` : '';
-  if (!ms.length) return html`<p class="vacio">${todas.length ? 'Tus materias tentativas aún no tienen grupos con horario.' : 'Aún no hay materias para armar el horario.'} Agrégalos en la pestaña Próximo semestre.</p>${abiertos}`;
+  if (!ms.length) return html`<p class="vacio">${dibujo('calendario')}${todas.length ? 'Tus materias tentativas aún no tienen grupos con horario.' : 'Aún no hay materias para armar el horario.'} Agrégalos en la pestaña Próximo semestre.</p>${abiertos}`;
   const filas = ms.map((m, i) => ({ m, color: (i % 8) + 1, g: m.grupos.find((g) => g.grupo === sel[m.codigo]) }));
   const elegidas = filas.filter((f) => f.g);
   const cruces = (g, m) => elegidas.filter((f) => f.m !== m && chocan(f.g, g)).map((f) => f.m.nombre);

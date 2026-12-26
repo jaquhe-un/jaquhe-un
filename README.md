@@ -21,11 +21,13 @@ Para cambiar algo después, reemplaza el archivo en GitHub y recarga la app con 
 2. **Authentication > Comenzar > Google**: habilítalo y guarda.
 3. **Authentication > Configuración > Dominios autorizados**: agrega `TU_USUARIO.github.io`.
 4. **Firestore Database > Crear base de datos**: modo de producción. Elige la región con cuidado, porque no se puede cambiar después.
-5. **Firestore Database > Reglas**: pega el contenido de `firestore.rules`, cambia `TU_CORREO@unal.edu.co` por tu correo real y pulsa **Publicar**. Hazlo solo en la consola: el repositorio es público y no necesita tu correo.
+5. **Firestore Database > Reglas**: pega el contenido de `firestore.rules`, cambia `TU_CORREO@gmail.com` por la cuenta autorizada y pulsa **Publicar**. Hazlo solo en la consola: el repositorio es público y no necesita tu correo.
 6. **Configuración del proyecto > Tus apps > Web (`</>`)**: registra la app y copia `apiKey`, `authDomain`, `projectId` y `appId` en `js/config.js`. Puedes editarlo en GitHub con el lápiz. Esos cuatro valores no son secretos; lo que protege tus datos son las reglas.
 7. En la app abre **Ajustes > Entrar con Google**. Debe decir "Todo está sincronizado".
 
-Si entra otra cuenta, las reglas la rechazan, la app cierra su sesión y no sube nada.
+**Quién ve qué.** Sin sesión, o con otra cuenta, la app solo muestra Cálculos y la pantalla para entrar. Con la cuenta que pusiste en las reglas se ven todos los apartados, también sin conexión en ese dispositivo. Si entra otra cuenta, las reglas la rechazan, la app cierra su sesión y no sube nada. Mientras `js/config.js` no tenga los datos de Firebase no hay con qué iniciar sesión, así que todo queda visible.
+
+Este límite oculta pantallas. Lo que protege tus datos son las reglas de Firestore: el código es público y cualquiera puede leerlo. En un equipo prestado, al salir elige **Salir y borrar de este equipo**.
 
 ### 3. Activar el diagnóstico online con Gemini (opcional)
 
@@ -107,8 +109,11 @@ js/modules/              Una pantalla por archivo
 js/lib/                  Lógica compartida
   store  cloud  merge    Datos locales, sincronización y fusión
   calc  eng  proyecto  pensum  horario    Cálculos sin interfaz
+  dibujos                Ilustraciones en SVG. Cada una es una función; los colores están en css/app.css
   gemini  pdf  ui        API de Gemini, cotización y componentes
 js/data/                 Árbol de diagnóstico, tiendas y malla de la UNAL
+  calculadoras           Cada calculadora: subsección (s), título (t), campos (c), modos (op) y fórmula (f)
+  pinouts  recursos      Tablas de consulta. Para agregar una, copia una entrada y cambia id, s, t y tablas
 vendor/                  Firebase 13.5.1 y jsPDF 4.2.1, copiados para funcionar sin conexión
 tests/                   Pruebas (no se publican)
 ```
@@ -131,7 +136,7 @@ Todos los documentos llevan `id`, `t` (hora de edición, en ms) y `sync` (hora d
 - **Pocas lecturas:** cada sincronización pide solo lo que cambió desde la anterior.
 - **Conflictos:** gana la edición más reciente. En el pensum se compara materia por materia.
 - **Borrados:** queda un documento `{id, t, borrado: true}` para que el borrado llegue a los demás dispositivos.
-- **Lo que nunca se sube:** fotos, clave de Gemini, totales y porcentajes (se calculan al mostrarse).
+- **Lo que nunca se sube:** fotos, clave de Gemini, valores escritos en Cálculos, totales y porcentajes (se calculan al mostrarse).
 
 ## Pruebas
 

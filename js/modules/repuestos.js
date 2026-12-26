@@ -1,4 +1,5 @@
 import { html, pintar, delegar, aviso, dialogo, preguntar, soloHttps } from '../lib/ui.js';
+import { cabecera, dibujo } from '../lib/dibujos.js';
 import * as store from '../lib/store.js';
 import { TIENDAS, CATEGORIAS, enlaceBusqueda, enlaceMapa } from '../data/tiendas.js';
 
@@ -11,9 +12,9 @@ const tel = (t) => { const n = t.replace(/\D/g, ''); return `tel:+57${n.replace(
 function ficha(t) {
   const busca = soloHttps(enlaceBusqueda(t, q));
   const web = soloHttps(t.web);
-  return html`<article class="tarjeta tienda"><div class="fila entre"><h3>${t.nombre}</h3><span class="suave">${t.zona}</span></div>
+  return html`<article class="tarjeta tienda"><div class="conDibujo"><span class="lamina">${dibujo(t.tipo === 'online' ? 'envio' : 'tienda')}</span><div><h3>${t.nombre}</h3><p class="suave">${t.zona}</p></div></div>
     ${t.direccion ? html`<p>${t.direccion}</p>` : ''}${t.nota ? html`<p class="suave">${t.nota}</p>` : ''}
-    <p class="suave">${t.cats.join(' · ')}</p>
+    <ul class="vende" aria-label="Vende">${t.cats.map((c) => html`<li>${dibujo(c, 'mini')}${c}</li>`)}</ul>
     ${t.revisado === 'directorio' ? html`<p class="suave">Datos de un directorio: llama antes de ir.</p>` : ''}
     <div class="fila">${busca ? html`<a class="btn pri chico" target="_blank" rel="noopener noreferrer" href="${busca}">Buscar “${q.trim()}”</a>` : ''}
       ${web && !busca ? html`<a class="btn chico" target="_blank" rel="noopener noreferrer" href="${web}">Abrir web</a>` : ''}
@@ -27,16 +28,16 @@ function resultados() {
   // Con texto escrito, primero las tiendas donde se puede buscar directo.
   if (q.trim()) l.sort((a, b) => !!b.buscar - !!a.buscar);
   return l.length ? html`<p class="suave">${l.length} ${l.length === 1 ? 'tienda' : 'tiendas'}</p><div class="rejilla">${l.map(ficha)}</div>`
-    : html`<p class="vacio">No hay tiendas con esos filtros. Quita uno o agrega una tienda.</p>`;
+    : html`<p class="vacio">${dibujo('tienda')}No hay tiendas con esos filtros. Quita uno o agrega una tienda.</p>`;
 }
 
 const boton = (acc, v, t, activo) => html`<button class="chip" data-click="${acc}" data-v="${v}" aria-pressed="${String(activo)}">${t}</button>`;
 
 function dibujar() {
-  pintar(raiz, html`<h1>Repuestos</h1>
+  pintar(raiz, html`${cabecera('repuestos', 'Repuestos', 'Tiendas de Bogotá y en línea.')}
     <label>Componente o palabra clave <input type="search" id="q" data-input="buscar" value="${q}" placeholder="Ej. MOSFET 10N60, flyback, ESP32" autocomplete="off"></label>
     <div class="fila" role="group" aria-label="Tipo de tienda">${boton('tipo', '', 'Todas', !tipo)}${boton('tipo', 'presencial', 'Presenciales en Bogotá', tipo === 'presencial')}${boton('tipo', 'online', 'Online', tipo === 'online')}</div>
-    <div class="fila" role="group" aria-label="Categoría">${CATEGORIAS.map((c) => boton('cat', c, c, cat === c))}</div>
+    <div class="categorias" role="group" aria-label="Categoría">${CATEGORIAS.map((c) => html`<button data-click="cat" data-v="${c}" aria-pressed="${String(cat === c)}"><span class="lamina">${dibujo(c)}</span><span>${c}</span></button>`)}</div>
     <div class="fila"><button class="btn" data-click="nueva">Agregar tienda</button></div>
     <div id="res">${resultados()}</div>`);
 }

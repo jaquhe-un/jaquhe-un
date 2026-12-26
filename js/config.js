@@ -10,10 +10,10 @@ export const APP = {
 // Estos valores no son secretos: la protección real está en firestore.rules.
 // Mientras digan "PEGA_AQUI", la app funciona completa en modo local.
 export const FIREBASE = {
-  apiKey: 'AIzaSyBFMYSB6lSXb8q3lZf1WeS0zcx4SqJgh9g',
-  authDomain: 'app-jaquhe.firebaseapp.com',
-  projectId: 'app-jaquhe',
-  appId: '1:440537796319:web:fa1295219d48b559e6236a',
+  apiKey: 'PEGA_AQUI',
+  authDomain: 'PEGA_AQUI.firebaseapp.com',
+  projectId: 'PEGA_AQUI',
+  appId: 'PEGA_AQUI',
 };
 
 export const nubeConfigurada = !Object.values(FIREBASE).some((v) => v.includes('PEGA_AQUI'));

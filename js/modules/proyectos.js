@@ -1,4 +1,5 @@
 import { html, pintar, delegar, aviso, dialogo, preguntar, mostrarPrompt, barra, cop, pesos, hoy, fecha } from '../lib/ui.js';
+import { cabecera, dibujo } from '../lib/dibujos.js';
 import * as store from '../lib/store.js';
 import { totales, avance } from '../lib/proyecto.js';
 import { cotizacion } from '../lib/pdf.js';
@@ -11,11 +12,11 @@ const nuevo = (d) => ({ fecha: hoy(), contacto: '', cliente: '', descripcion: ''
 
 function lista() {
   const l = store.todos('proyectos').filter((p) => !filtro || p.tipo === filtro).sort((a, b) => b.t - a.t);
-  pintar(raiz, html`<h1>Proyectos</h1><div class="fila"><button class="btn pri" data-click="nuevo">Nuevo proyecto</button></div>
+  pintar(raiz, html`${cabecera('proyectos', 'Proyectos', 'Fases, costos y cotizaciones en PDF.')}<div class="fila"><button class="btn pri" data-click="nuevo">Nuevo proyecto</button></div>
     <div class="fila" role="group" aria-label="Tipo de proyecto">${[['', 'Todos'], ['personal', 'Personales'], ['cliente', 'De clientes']].map(([v, t]) => html`<button class="chip" data-click="filtro" data-v="${v}" aria-pressed="${String(filtro === v)}">${t}</button>`)}</div>
-    ${l.length ? html`<div class="rejilla">${l.map((p) => html`<a class="tarjeta proy" href="#/proyectos?id=${p.id}"><h3>${p.nombre}</h3><p class="suave">${p.tipo === 'cliente' ? `Cliente${p.cliente ? `: ${p.cliente}` : ''}` : 'Personal'} · ${fecha(p.fecha)}</p>
+    ${l.length ? html`<div class="rejilla">${l.map((p) => html`<a class="tarjeta proy" href="#/proyectos?id=${p.id}"><div class="conDibujo"><span class="lamina">${dibujo(p.tipo === 'cliente' ? 'cliente' : 'personal')}</span><div><h3>${p.nombre}</h3><p class="suave">${p.tipo === 'cliente' ? `Cliente${p.cliente ? `: ${p.cliente}` : ''}` : 'Personal'} · ${fecha(p.fecha)}</p></div></div>
       ${barra(avance(p), `Avance de ${p.nombre}`)}<div class="fila entre"><span>${p.fases.length ? `${avance(p)}% de avance` : 'Sin fases'}</span><b>${cop(totales(p).total)}</b></div></a>`)}</div>`
-    : html`<p class="vacio">${filtro ? 'No hay proyectos de este tipo.' : 'Aún no hay proyectos. Crea uno para llevar sus fases, costos y cotización.'}</p>`}`);
+    : html`<p class="vacio">${dibujo(filtro === 'cliente' ? 'cliente' : 'personal')}${filtro ? 'No hay proyectos de este tipo.' : 'Aún no hay proyectos. Crea uno para llevar sus fases, costos y cotización.'}</p>`}`);
 }
 
 const dinero = (k, t) => html`<div class="dinero"><label>${t} <span class="unidad"><i>$</i><input inputmode="numeric" data-input="dinero" name="${k}" value="${miles(P[k])}" placeholder="0" autocomplete="off"></span></label>

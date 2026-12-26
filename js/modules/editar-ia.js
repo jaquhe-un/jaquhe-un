@@ -6,13 +6,15 @@ export const MODULOS = {
   repuestos: ['Repuestos y tiendas', ['js/modules/repuestos.js', 'js/data/tiendas.js']],
   pensum: ['Pensum', ['js/modules/pensum.js', 'js/lib/pensum.js', 'js/data/pensum-unal.json']],
   semestre: ['Próximo semestre y horarios', ['js/modules/semestre.js', 'js/lib/horario.js']],
-  herramientas: ['Calculadoras', ['js/modules/herramientas.js', 'js/lib/calc.js', 'js/lib/eng.js']],
+  herramientas: ['Calculadoras', ['js/modules/herramientas.js', 'js/data/calculadoras.js', 'js/lib/calc.js', 'js/lib/eng.js']],
+  tablas: ['Pines y recursos', ['js/data/pinouts.js', 'js/data/recursos.js']],
   proyectos: ['Proyectos y cotizaciones', ['js/modules/proyectos.js', 'js/lib/proyecto.js']],
   pdf: ['PDF de la cotización', ['js/lib/pdf.js', 'js/lib/proyecto.js']],
   inicio: ['Inicio', ['js/modules/inicio.js']],
   ajustes: ['Ajustes', ['js/modules/ajustes.js']],
   diseno: ['Colores y diseño', ['css/app.css', 'index.html']],
-  nube: ['Sesión y sincronización', ['js/lib/cloud.js', 'js/lib/store.js', 'js/lib/merge.js', 'firestore.rules']],
+  dibujos: ['Ilustraciones', ['js/lib/dibujos.js']],
+  nube: ['Sesión y sincronización', ['js/lib/cloud.js', 'js/app.js', 'js/lib/store.js', 'js/lib/merge.js', 'firestore.rules']],
   app: ['Navegación y arranque', ['js/app.js', 'index.html', 'sw.js']],
 };
 
@@ -39,6 +41,7 @@ ${cambio}
 - Haz el cambio más pequeño que lo resuelva y no toques otros módulos.
 - Cada módulo de js/modules exporta por defecto { titulo, montar(el, params) }.
 - Usa las utilidades de js/lib/ui.js: html\`\` (escapa todo lo interpolado), pintar, delegar, dialogo, aviso y barra. No uses innerHTML con datos.
+- Las ilustraciones salen de js/lib/dibujos.js: dibujo('nombre') y cabecera('ruta', 'Título', 'texto').
 - Guarda datos solo con js/lib/store.js (guardar, borrar, todos, uno). Así se sincronizan. No agregues colecciones sin cambiar también COLECCIONES y firestore.rules.
 - Interfaz en español, modo oscuro, primero para celular. Colores solo desde las variables de css/app.css.
 - Si creas un archivo nuevo, agrégalo a la lista ARCHIVOS de sw.js.

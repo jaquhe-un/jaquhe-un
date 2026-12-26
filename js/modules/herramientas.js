@@ -1,9 +1,21 @@
 import { html, pintar, delegar } from '../lib/ui.js';
+import { cabecera, dibujo } from '../lib/dibujos.js';
+import * as store from '../lib/store.js';
 import { leer, mostrar } from '../lib/eng.js';
 import * as K from '../lib/calc.js';
+import { CALCULADORAS, leerPuntos, recta } from '../data/calculadoras.js';
+import { PINOUTS } from '../data/pinouts.js';
+import { RECURSOS } from '../data/recursos.js';
 
-const TABS = { colores: 'Código de colores', divisor: 'Divisor de voltaje', ohm: 'Ley de Ohm', impedancia: 'Reactancia e impedancia', filtros: 'Filtros RC y RL' };
-let tab = 'colores', raiz;
+// Las cinco primeras tienen formulario propio en este archivo; las demás se describen en js/data/calculadoras.js.
+const PROPIAS = [
+  { id: 'colores', s: 'Código de componentes', t: 'Código de colores de resistencias' }, { id: 'ohm', s: 'Circuitos básicos', t: 'Ley de Ohm' }, { id: 'divisor', s: 'Circuitos básicos', t: 'Divisor de voltaje' },
+  { id: 'impedancia', s: 'Circuitos básicos', t: 'Reactancia e impedancia' }, { id: 'filtros', s: 'Circuitos básicos', t: 'Filtros RC y RL' },
+];
+const GRUPOS = { calculadoras: ['Calculadoras', [...PROPIAS, ...CALCULADORAS]], pines: ['Pines', PINOUTS], recursos: ['Recursos', RECURSOS] };
+// Color de muestra para las columnas de color.
+const MUESTRA = { negro: '#1b1b1b', café: '#7a4a21', rojo: '#c8281e', naranja: '#e8761a', amarillo: '#ecc91c', verde: '#2f8f3a', azul: '#2458c5', violeta: '#7b3fa8', gris: '#8a8f96', blanco: '#f2f2f2', rosado: '#f29bb7', aguamarina: '#3fd0c9', beige: '#d2b48c', 'verde limón': '#9be22d', 'verde azulado': '#1f8a80' };
+let grupo = 'calculadoras', filtro = '', tab, def, raiz;
 // Los valores escritos se conservan mientras la app esté abierta.
 const V = {
   n: 4, bandas: [4, 7, 2, 10], ohmios: '4.7k',
@@ -12,6 +24,9 @@ const V = {
   f: '60', zr: '10', zl: '10m', zc: '', con: 'serie',
   red: 'RC', tipo: 'bajo', fr: '1k', fx: '100n', fobj: '', ff: '',
 };
+// Los valores de cada calculadora nueva quedan en este dispositivo, para no perder una tabla de mediciones al cerrar la app.
+const G = store.ajuste('calculos', {});
+const inicial = (d) => Object.fromEntries((d.op ?? []).map(([k, o]) => [k, o[0][0]]).reverse());
 
 const campo = (k, t, u, ej) => html`<label>${t} <span class="unidad"><input data-input="v" name="${k}" value="${V[k]}" placeholder="${ej ?? ''}" autocomplete="off" autocapitalize="off" spellcheck="false"><i>${u}</i></span></label>`;
 const elegir = (k, ops) => html`<div class="pestanas">${ops.map(([v, t]) => html`<button data-click="op" data-k="${k}" data-v="${v}" aria-pressed="${String(V[k] === v)}">${t}</button>`)}</div>`;
@@ -107,17 +122,112 @@ const formularios = {
   filtros: () => html`${elegir('red', [['RC', 'RC'], ['RL', 'RL']])}${elegir('tipo', [['bajo', 'Pasa bajos'], ['alto', 'Pasa altos']])}${campo('fr', 'Resistencia', 'Ω')}${campo('fx', V.red === 'RC' ? 'Capacitancia' : 'Inductancia', V.red === 'RC' ? 'F' : 'H')}${campo('fobj', 'Frecuencia de corte que buscas', 'Hz', 'Opcional')}${campo('ff', 'Evaluar en la frecuencia', 'Hz', 'Opcional')}`,
 };
 
+// ---------- Calculadoras declarativas ----------
+const estado = () => (G[tab] ??= inicial(def));
+const campos = () => { const e = estado(); return (typeof def.c === 'function' ? def.c(e) : def.c).map(([k, t, u, v, o = '']) => ({ k, t, u, o, v: e[k] ?? v })); };
+
+function campoNuevo({ k, t, u, o, v }) {
+  if (Array.isArray(u)) return html`<label>${t} <select data-change="dsel" name="${k}">${u.map(([x, n]) => html`<option value="${x}" ${x === v ? html`selected` : ''}>${n}</option>`)}</select></label>`;
+  if (o === 'p') return html`<label>${t} <textarea class="mono" data-input="d" name="${k}" rows="6" spellcheck="false" autocapitalize="off">${v}</textarea></label>`;
+  return html`<label>${t} <span class="unidad"><input data-input="d" name="${k}" value="${v}" placeholder="${o === 'o' ? 'Opcional' : ''}" autocomplete="off" autocapitalize="off" spellcheck="false"><i>${u}</i></span></label>`;
+}
+
+function calcular() {
+  const v = { ...estado() };
+  for (const { k, t, u, o, v: x } of campos()) {
+    if (Array.isArray(u) || o === 't') { v[k] = x; continue; }
+    if (o === 'p') { v[k] = leerPuntos(x); continue; }
+    if (o === 'l') { v[k] = x.trim().split(/\s+/).map(leer); if (v[k].some((n) => !(n > 0))) return falta('Escribe valores mayores que 0, separados por espacio. Por ejemplo: 1k 2.2k 4.7k.'); continue; }
+    v[k] = leer(x);
+    if (!x.trim()) { if (o === 'o') continue; return falta(`Escribe ${t}.`); }
+    if (!Number.isFinite(v[k])) return falta(`No se entiende el valor de ${t}. Usa por ejemplo 4.7k, 100n o 10m.`);
+    if (o !== 's' && !(v[k] > 0)) return falta(`${t}: usa un valor mayor que 0.`);
+  }
+  const r = def.f(v);
+  if (r.error) return html`<p class="cuidado">${r.error}</p>`;
+  return html`<dl class="res">${r.r.map(([t, x, c]) => fila(t, x, c))}</dl>${r.g ? dispersion(r.g) : ''}${r.n ? html`<p class="suave">${r.n}</p>` : ''}`;
+}
+
+// Puntos medidos y la recta que mejor se ajusta.
+function dispersion({ ps, x, y }) {
+  const W = 340, H = 190, xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]), { m, b } = recta(ps);
+  const lim = (a) => { const i = Math.min(...a), j = Math.max(...a), d = (j - i || Math.abs(j) || 1) * 0.12; return [i - d, j + d]; };
+  const [x0, x1] = lim(xs), [y0, y1] = lim([...ys, m * Math.min(...xs) + b, m * Math.max(...xs) + b]);
+  const X = (v) => 44 + ((v - x0) / (x1 - x0)) * (W - 54), Y = (v) => 10 + ((y1 - v) / (y1 - y0)) * (H - 52), c = (v) => Number(v.toPrecision(3));
+  return html`<svg class="curva" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mediciones de ${y} según ${x} y recta de ajuste">
+    ${[Math.min(...ys), Math.max(...ys)].map((v) => html`<line class="eje" x1="44" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}"/><text x="40" y="${Y(v) + 4}" text-anchor="end">${c(v)}</text>`)}
+    ${[Math.min(...xs), Math.max(...xs)].map((v) => html`<text x="${X(v)}" y="${H - 28}" text-anchor="middle">${c(v)}</text>`)}
+    <polyline points="${X(x0)},${Y(m * x0 + b)} ${X(x1)},${Y(m * x1 + b)}"/>${ps.map(([p, q]) => html`<circle r="4" cx="${X(p)}" cy="${Y(q)}"/>`)}
+    <text x="${W / 2 + 17}" y="${H - 8}" text-anchor="middle">${y} según ${x}</text></svg>`;
+}
+
+// Circuito de prueba en emisor o fuente común.
+const circuito = (t) => {
+  const q = t === 'bjt', L = q ? ['VBB', 'RB', 'VCC', 'RC', 'C', 'B', 'E'] : ['VGG', 'RG', 'VDD', 'RD', 'D', 'G', 'S'];
+  return html`<svg class="esquema" viewBox="0 0 320 190" role="img" aria-label="Circuito de prueba: ${L[0]} alimenta ${q ? 'la base' : 'la compuerta'} por ${L[1]}, ${L[2]} alimenta ${q ? 'el colector' : 'el drenador'} por ${L[3]}, y ${q ? 'el emisor' : 'la fuente'} va a GND">
+    <path d="M40 90v-6m0 6h28M68 90l3-7 6 14 6-14 6 14 6-14 6 14 3-7h36M190 20v16l-7 3 14 6-14 6 14 6-14 6 14 6-7 3v${q ? 1 : 4}M190 20h80v40M270 90v80H40V120M40 90v10M190 130v40"/>
+    ${q ? html`<path d="M140 90h20M160 74v32M160 83l30-10v-0M160 97l30 14v19M181 111l9 0-5-8"/>` : html`<path d="M140 90v14h14M154 74v32M162 72v9M162 86v9M162 99v9M162 76h28M162 103h28v27M162 90h28v13M172 85l-9 5 9 5"/>`}
+    <circle cx="40" cy="110" r="12"/><circle cx="270" cy="75" r="15"/><path d="M180 170h20M184 175h12M188 180h4"/>
+    <text x="22" y="82">${L[0]}</text><text x="78" y="78">${L[1]}</text><text x="256" y="50" text-anchor="end">${L[2]}</text><text x="204" y="50">${L[3]}</text><text x="196" y="82">${L[4]}</text><text x="146" y="70" text-anchor="end">${L[5]}</text><text x="196" y="126">${L[6]}</text>
+    <text x="40" y="114" text-anchor="middle">+</text><text x="270" y="79" text-anchor="middle">+</text></svg>`;
+};
+const guia = () => {
+  const e = estado();
+  return html`<details class="tarjeta" ${e.m === 'pines' ? html`open` : ''}><summary>Cómo medirlo</summary><ol class="pasos">${def.guia[e.m].map((p) => html`<li>${p}</li>`)}</ol>
+    ${e.m === 'pines' ? '' : html`${circuito(def.circuito)}<p class="suave">Circuito para ${def.circuito === 'bjt' ? 'NPN' : 'canal N'}. En ${def.circuito === 'bjt' ? 'PNP' : 'canal P'}, invierte las dos fuentes. No pases de los límites de voltaje, corriente y potencia de la hoja de datos.</p>`}</details>`;
+};
+const forma = () => html`<h2>${campos().length ? 'Datos' : 'Qué quieres medir'}</h2>
+  ${(def.op ?? []).map(([k, ops]) => html`<div class="pestanas">${ops.map(([v, t]) => html`<button data-click="dop" data-k="${k}" data-v="${v}" aria-pressed="${String(estado()[k] === v)}">${t}</button>`)}</div>`)}
+  ${campos().map(campoNuevo)}${campos().length ? html`<div class="fila entre"><p class="suave">Prefijos: p, n, u, m, k, M.</p><button class="btn chico" data-click="ejemplo">Volver al ejemplo</button></div>` : ''}`;
+
+// ---------- Pines y recursos ----------
+const muestras = (x) => x.split('/').map((c) => MUESTRA[c.trim().toLowerCase()]).filter(Boolean).map((c) => html`<i class="muestra" style="background:${c}"></i>`);
+const verTabla = (t) => html`<section class="tarjeta"><h2>${t.t}</h2><div class="desliza" tabindex="0" role="region" aria-label="${t.t}"><table><thead><tr>${t.cols.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
+  <tbody>${t.filas.map((f) => html`<tr>${f.map((x, i) => html`<td>${/^Color/.test(t.cols[i]) ? muestras(x) : ''}${x}</td>`)}</tr>`)}</tbody></table></div></section>`;
+const verVista = (t) => html`<section class="tarjeta"><h2>${t.t}</h2><div class="desliza" tabindex="0" role="region" aria-label="${t.t}"><div class="vista">${t.vista.map((f) => html`<div>${f.map((p) => html`<span>${p}</span>`)}</div>`)}</div></div></section>`;
+const verDip = (t) => {
+  const n = t.dip.length, h = n / 2, nombre = (p) => p.replaceAll('_', ' ');
+  return html`<section class="tarjeta"><h2>${t.t}</h2><table class="dip"><tbody>${Array.from({ length: h }, (_, i) => html`<tr><td>${nombre(t.dip[i])}</td><td>${i + 1}</td><td>${n - i}</td><td>${nombre(t.dip[n - 1 - i])}</td></tr>`)}</tbody></table></section>`;
+};
+const verFicha = () => html`${def.n ? html`<p class="nota2">${def.n}</p>` : ''}
+  ${def.simbolos ? html`<section class="tarjeta"><ul class="simbolos">${def.simbolos.map(([t, d]) => html`<li><svg viewBox="-2 -2 64 44" aria-hidden="true"><path d="${d}"/></svg>${t}</li>`)}</ul></section>` : ''}
+  <div class="fichas">${(def.tablas ?? []).map((t) => (t.dip ? verDip(t) : t.vista ? verVista(t) : verTabla(t)))}</div>`;
+
+// ---------- Navegación ----------
+const plano = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Busca también dentro de las tablas: así "LM358" o "BC547" llevan a su ficha.
+const indice = Object.entries(GRUPOS).flatMap(([g, [, l]]) => l.map((d) => ({ d, g, busca: plano(`${d.t} ${d.s} ${(d.tablas ?? []).map((t) => `${t.t} ${(t.filas ?? []).map((f) => f[0]).join(' ')}`).join(' ')}`) })));
+const enlaces = (l) => html`<ul class="indice">${l.map((d) => html`<li><a href="#/herramientas?v=${d.id}"><span class="lamina">${dibujo(d.id)}</span><span>${d.t}</span></a></li>`)}</ul>`;
+function lista() {
+  const q = plano(filtro.trim());
+  if (q) {
+    const l = indice.filter((x) => q.split(/\s+/).every((p) => x.busca.includes(p)));
+    return l.length ? enlaces(l.map((x) => x.d)) : html`<p class="vacio">${dibujo('revisar')}No hay resultados para "${filtro}". Prueba con el nombre de la parte o del conector.</p>`;
+  }
+  const l = GRUPOS[grupo][1];
+  return html`${[...new Set(l.map((d) => d.s))].map((s) => html`<section class="grupo"><h2>${s}</h2>${enlaces(l.filter((d) => d.s === s))}</section>`)}`;
+}
+
 function dibujar() {
-  pintar(raiz, html`<h1>Herramientas</h1>
-    <div class="fila" role="group" aria-label="Calculadora">${Object.entries(TABS).map(([k, t]) => html`<button class="chip" data-click="tab" data-v="${k}" aria-pressed="${String(tab === k)}">${t}</button>`)}</div>
-    <div class="dosCol calc"><section class="tarjeta"><h2>${TABS[tab]}</h2>${formularios[tab]()}${tab === 'colores' ? '' : html`<p class="suave">Prefijos: p, n, u, m, k, M. También sirve 4k7.</p>`}</section>
-    <section class="tarjeta" id="sal" aria-live="polite">${calc[tab]()}</section></div>`);
+  if (!def) {
+    pintar(raiz, html`${cabecera('herramientas', 'Cálculos', 'Calculadoras, pines y tablas de consulta.')}<input type="search" data-input="filtro" value="${filtro}" placeholder="Buscar: LM358, HDMI, MOSFET" aria-label="Buscar en Cálculos" autocomplete="off">
+      <div class="pestanas">${Object.entries(GRUPOS).map(([k, [t]]) => html`<button data-click="grupo" data-v="${k}" aria-pressed="${String(grupo === k)}">${t}</button>`)}</div><div id="lista">${lista()}</div>`);
+    return;
+  }
+  const volver = html`<a class="volver" href="#/herramientas">Volver a ${GRUPOS[grupo][0]}</a>`, titulo = html`<div class="tituloFicha"><span class="lamina">${dibujo(def.id)}</span><h1>${def.t}</h1></div>`;
+  if (!calc[tab] && !def.f) { pintar(raiz, html`${volver}${titulo}${verFicha()}`); return; }
+  pintar(raiz, html`${volver}${titulo}<div class="dosCol calc">${calc[tab]
+    ? html`<section class="tarjeta"><h2>Datos</h2>${formularios[tab]()}${tab === 'colores' ? '' : html`<p class="suave">Prefijos: p, n, u, m, k, M. También sirve 4k7.</p>`}</section><section class="tarjeta" id="sal" aria-live="polite">${calc[tab]()}</section>`
+    : html`<section class="tarjeta">${forma()}</section><div><section class="tarjeta" id="sal" aria-live="polite">${calcular()}</section>${def.guia ? guia() : ''}</div>`}</div>`);
 }
 
 export default {
-  titulo: 'Herramientas',
-  montar(el) {
+  titulo: 'Cálculos',
+  montar(el, params) {
     raiz = el;
+    const x = indice.find((i) => i.d.id === params?.get('v'));
+    def = x?.d; tab = def?.id;
+    if (x) grupo = x.g;
     dibujar();
     delegar(el, {
       input: { v: (i) => {
@@ -125,10 +235,16 @@ export default {
         // El campo del código de colores inverso está dentro del resultado: se actualiza solo su texto.
         if (i.name === 'ohmios') el.querySelector('#inv').textContent = colInv(K.coloresDeResistencia(leer(V.ohmios), V.n));
         else pintar(el.querySelector('#sal'), calc[tab]());
-      } },
-      change: { banda: (s) => { V.bandas[s.dataset.i] = Number(s.value); const i = s.dataset.i; dibujar(); el.querySelector(`select[data-i="${i}"]`).focus(); } },
+      },
+      d: (i) => { estado()[i.name] = i.value; store.guardarAjuste('calculos', G); pintar(el.querySelector('#sal'), calcular()); },
+      filtro: (i) => { filtro = i.value; pintar(el.querySelector('#lista'), lista()); } },
+      change: {
+        dsel: (s) => { estado()[s.name] = s.value; store.guardarAjuste('calculos', G); dibujar(); el.querySelector(`select[name="${s.name}"]`).focus(); },
+        banda: (s) => { V.bandas[s.dataset.i] = Number(s.value); const i = s.dataset.i; dibujar(); el.querySelector(`select[data-i="${i}"]`).focus(); } },
       click: {
-        tab: (b) => { tab = b.dataset.v; dibujar(); },
+        grupo: (b) => { grupo = b.dataset.v; filtro = ''; dibujar(); el.querySelector(`[data-click=grupo][data-v=${grupo}]`).focus(); },
+        dop: (b) => { estado()[b.dataset.k] = b.dataset.v; store.guardarAjuste('calculos', G); dibujar(); el.querySelector(`[data-click=dop][data-v="${b.dataset.v}"]`).focus(); },
+        ejemplo: () => { const e = estado(); G[tab] = Object.fromEntries((def.op ?? []).map(([k]) => [k, e[k]])); store.guardarAjuste('calculos', G); dibujar(); },
         nb: (b) => { const n = Number(b.dataset.v); if (n === V.n) return; V.n = n; V.bandas = n === 5 ? [4, 7, 0, 1, 1] : [4, 7, 2, 10]; dibujar(); },
         op: (b) => { V[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'red') V.fx = b.dataset.v === 'RC' ? '100n' : '10m'; dibujar(); },
         limpiarOhm: () => { V.ov = V.oi = V.or = V.op = ''; dibujar(); el.querySelector('[name=ov]').focus(); },

@@ -1,4 +1,5 @@
 import { html, pintar, delegar, aviso, dialogo, preguntar, barra, pct } from '../lib/ui.js';
+import { cabecera, dibujo, dibujoMateria } from '../lib/dibujos.js';
 import * as store from '../lib/store.js';
 import { ESTADOS, validarPlan, resumen, faltantes, promedios, leerNota, ponerNota } from '../lib/pensum.js';
 import * as semestre from './semestre.js';
@@ -22,17 +23,18 @@ function materia(m, plan, estados) {
   const falta = e === 'P' ? faltantes(m, plan, estados) : [];
   const n = estados[m.codigo]?.n ?? [];
   const antes = e === 'C' ? n : n.slice(0, -1);
-  return html`<li class="materia e${e}" data-m="${m.codigo}"><div class="mt"><button class="enlace" data-click="editar" data-c="${m.codigo}">${m.nombre}</button>
+  return html`<li class="materia e${e}" data-m="${m.codigo}"><div class="mt">${dibujoMateria(m.nombre)}<button class="enlace" data-click="editar" data-c="${m.codigo}">${m.nombre}</button>
     <small class="suave" data-r="m-${m.codigo}"><span class="mono">${m.codigo}</span> · ${m.creditos} cr${falta.length ? html` · Falta: ${falta.join(', ')}` : e === 'P' && !m.nota ? ' · Puedes inscribirla' : ''}${m.nota && e !== 'A' ? html`<br>${m.nota}` : ''}${antes.length ? html`<br>Notas anteriores: ${antes.map((x) => x.toFixed(1)).join(', ')}` : ''}</small></div>
     <label class="nota">Nota <input data-change="nota" data-c="${m.codigo}" inputmode="decimal" maxlength="5" autocomplete="off" placeholder="0.0" value="${e !== 'C' && n.length ? n.at(-1).toFixed(1) : ''}" aria-label="Nota de ${m.nombre}"></label>
     <div class="seg" role="group" aria-label="Estado de ${m.nombre}">${Object.entries(ESTADOS).map(([k, t]) => html`<button data-click="marcar" data-c="${m.codigo}" data-e="${k}" aria-pressed="${String(e === k)}">${t}</button>`)}</div></li>`;
 }
 
+const encabezado = () => cabecera('pensum', 'Pensum', 'Notas, próximo semestre y horarios.');
 const pestanas = () => html`<div class="pestanas">${SECCIONES.map(([v, t]) => html`<button data-click="seccion" data-v="${v}" aria-pressed="${String(seccion === v)}">${t}</button>`)}</div>`;
 
 function dibujar() {
   if (seccion === 'pensum') return pintar(raiz, contenido());
-  pintar(raiz, html`<h1>Pensum</h1>${pestanas()}<div id="sem"></div>`);
+  pintar(raiz, html`${encabezado()}${pestanas()}<div id="sem"></div>`);
   semestre.montar(raiz.querySelector('#sem'), seccion, planActual(), doc().estados);
 }
 
@@ -59,7 +61,7 @@ function contenido() {
   const grupos = vista === 'semestre'
     ? [...new Set(plan.materias.map((m) => m.semestre))].sort((a, b) => (a || 99) - (b || 99)).map((s) => [s ? `Semestre ${s}` : 'Nivelación y sin semestre', (m) => m.semestre === s])
     : plan.componentes.map((c) => [c.nombre, (m) => m.componente === c.id]);
-  return html`<h1>Pensum</h1>${pestanas()}<p class="suave">${plan.programa}</p>
+  return html`${encabezado()}${pestanas()}<p class="suave">${plan.programa}</p>
     <section class="tarjeta avance" data-r="historia"><h2>Historia académica</h2>
       <dl class="promedios"><div><dt>P.A.P.A.</dt><dd class="gigante">${prom(p.papa)}</dd></div><div><dt>Promedio académico</dt><dd class="gigante">${prom(p.academico)}</dd></div><div><dt>Avance</dt><dd class="gigante">${num(r.avance)}%</dd></div></dl>${barra(r.avance, 'Avance total')}
       <p class="suave">${p.creditos ? `Calculado con ${num(p.creditos)} créditos calificados. El P.A.P.A. cuenta también las materias perdidas y repetidas.` : 'Escribe las notas de tus materias para calcular los promedios.'}</p>
@@ -73,7 +75,7 @@ function contenido() {
     const todas = plan.materias.filter(f), cr = todas.reduce((a, m) => a + m.creditos, 0);
     const ap = todas.filter((m) => estados[m.codigo]?.e === 'A').reduce((a, m) => a + m.creditos, 0);
     return html`<section class="grupo"><div class="fila entre"><h2>${t}</h2><span class="suave" data-r="g-${t}">${num(ap)} / ${num(cr)} créditos</span></div><div data-r="b-${t}">${barra(pct(ap, cr), t)}</div><ul>${ms.map((m) => materia(m, plan, estados))}</ul></section>`;
-  }) : html`<p class="vacio">No tienes materias en ese estado.</p>`}
+  }) : html`<p class="vacio">${dibujo('libro')}No tienes materias en ese estado.</p>`}
     <section class="tarjeta"><h2>Editar el pensum</h2><p class="suave">Toca el nombre de una materia para cambiarla. Las notas y los estados se conservan al cargar un JSON con los mismos códigos.</p>
       <div class="fila"><button class="btn" data-click="nueva">Agregar materia</button><label class="btn archivo">Cargar JSON<input type="file" accept=".json,application/json,text/plain" data-change="archivo"></label>
       <button class="btn" data-click="pegar">Pegar JSON</button><button class="btn" data-click="exportar">Exportar JSON</button>

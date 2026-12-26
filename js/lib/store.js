@@ -40,6 +40,7 @@ export function borrar(col, id) {
 }
 
 const marcar = (col, id) => escribir('pendientes', { ...leer('pendientes', {}), [`${col}/${id}`]: Date.now() });
+export const marcarTodo = () => COLECCIONES.forEach((col) => Object.keys(leer(col, {})).forEach((id) => marcar(col, id)));
 export const pendientes = () => Object.keys(leer('pendientes', {})).map((k) => {
   const [col, id] = k.split('/');
   return { clave: k, col, id, reg: leer(col, {})[id] };
