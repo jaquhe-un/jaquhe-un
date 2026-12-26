@@ -249,3 +249,29 @@ test('cada calculadora, conector, tabla, equipo y categoría tiene su dibujo', a
   for (const [, v] of todo.matchAll(/var\((--d-\w+)\)/g)) assert.ok(css.includes(`${v}:`), v);
   assert.ok(!/undefined|NaN/.test(todo));
 });
+
+test('cada calculadora y modo dibuja su esquema con los valores calculados', async () => {
+  const { esquema, limites } = await import('../js/lib/esquemas.js');
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const sin = [];
+  for (const d of CALCULADORAS) {
+    const modos = (d.op ?? []).flatMap(([k, o]) => o.map(([m]) => [k, m]));
+    for (const [k, m] of modos.length ? modos : [[]]) {
+      const o = k ? { [k]: m } : {}, campos = typeof d.c === 'function' ? d.c(o) : d.c, v = { ...o }, t = {};
+      for (const [c, , u, x, op = ''] of campos) { v[c] = Array.isArray(u) || op === 't' ? x : op === 'p' ? leerPuntos(x) : op === 'l' ? x.split(' ').map(leer) : leer(x); if (typeof v[c] === 'number' && !Number.isNaN(v[c])) t[c] = mostrar(v[c], u); }
+      const s = String(esquema(d.id, { v, t, r: Object.fromEntries(d.f(v).r), m }));
+      if (!s) { sin.push(`${d.id} ${m}`); continue; }
+      assert.ok(!/NaN|undefined|Infinity/.test(s), d.id);
+      for (const [, c] of s.matchAll(/data-k="([\w]+)/g)) assert.ok(campos.some((f) => f[0] === c), `${d.id} ${m}: ${c}`);
+      for (const [, c] of s.matchAll(/var\((--[\w-]+)\)/g)) assert.ok(css.includes(`${c}:`), c);
+    }
+  }
+  assert.deepEqual(sin, ['bjt is', 'bjt early']);
+  const canal = (vg, vs) => String(esquema('mosfet', { v: { vg, vs, vt: 2 }, t: {}, r: {}, m: 'punto' }));
+  assert.match(canal(1, 5), /Corte/); assert.ok(!canal(1, 5).includes('class="canal"'));
+  assert.match(canal(5, 1), /Triodo/); assert.match(canal(5, 1), /class="canal" d="M112 96H228v/);
+  assert.match(canal(5, 3), /Saturación/); assert.match(canal(3, 5), /class="canal"/);
+  assert.equal(String(esquema('led', { v: { v: NaN, f: 2, i: NaN, n: NaN }, t: {}, r: {} })).includes('NaN'), false);
+  assert.deepEqual(limites('rango', 'x', { a: 4, b: 20 }, 12, true), { min: 4, max: 20, paso: 0.16, log: false });
+  assert.equal(limites('led', 'v', {}, 10).log, true);
+});

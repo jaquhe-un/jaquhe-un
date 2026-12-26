@@ -6,7 +6,7 @@ export const MODULOS = {
   repuestos: ['Repuestos y tiendas', ['js/modules/repuestos.js', 'js/data/tiendas.js']],
   pensum: ['Pensum', ['js/modules/pensum.js', 'js/lib/pensum.js', 'js/data/pensum-unal.json']],
   semestre: ['Próximo semestre y horarios', ['js/modules/semestre.js', 'js/lib/horario.js']],
-  herramientas: ['Calculadoras', ['js/modules/herramientas.js', 'js/data/calculadoras.js', 'js/lib/calc.js', 'js/lib/eng.js']],
+  herramientas: ['Calculadoras', ['js/modules/herramientas.js', 'js/lib/esquemas.js', 'js/data/calculadoras.js', 'js/lib/calc.js', 'js/lib/eng.js']],
   tablas: ['Pines y recursos', ['js/data/pinouts.js', 'js/data/recursos.js']],
   proyectos: ['Proyectos y cotizaciones', ['js/modules/proyectos.js', 'js/lib/proyecto.js']],
   pdf: ['PDF de la cotización', ['js/lib/pdf.js', 'js/lib/proyecto.js']],

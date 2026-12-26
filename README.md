@@ -110,6 +110,7 @@ js/lib/                  Lógica compartida
   store  cloud  merge    Datos locales, sincronización y fusión
   calc  eng  proyecto  pensum  horario    Cálculos sin interfaz
   dibujos                Ilustraciones en SVG. Cada una es una función; los colores están en css/app.css
+  esquemas               Esquemas interactivos de las calculadoras y canal del MOSFET
   gemini  pdf  ui        API de Gemini, cotización y componentes
 js/data/                 Árbol de diagnóstico, tiendas y malla de la UNAL
   calculadoras           Cada calculadora: subsección (s), título (t), campos (c), modos (op) y fórmula (f)

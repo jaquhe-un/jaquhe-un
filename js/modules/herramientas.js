@@ -3,6 +3,7 @@ import { cabecera, dibujo } from '../lib/dibujos.js';
 import * as store from '../lib/store.js';
 import { leer, mostrar } from '../lib/eng.js';
 import * as K from '../lib/calc.js';
+import { esquema, limites } from '../lib/esquemas.js';
 import { CALCULADORAS, leerPuntos, recta } from '../data/calculadoras.js';
 import { PINOUTS } from '../data/pinouts.js';
 import { RECURSOS } from '../data/recursos.js';
@@ -132,8 +133,19 @@ function campoNuevo({ k, t, u, o, v }) {
   return html`<label>${t} <span class="unidad"><input data-input="d" name="${k}" value="${v}" placeholder="${o === 'o' ? 'Opcional' : ''}" autocomplete="off" autocapitalize="off" spellcheck="false"><i>${u}</i></span></label>`;
 }
 
+let ultimo = {};
 function calcular() {
   const v = { ...estado() };
+  ultimo = { v, r: {} };
+  const e = leerCampos(v);
+  if (e) return e;
+  const r = def.f(v);
+  if (r.error) return html`<p class="cuidado">${r.error}</p>`;
+  ultimo.r = Object.fromEntries(r.r);
+  return html`<dl class="res">${r.r.map(([t, x, c]) => fila(t, x, c))}</dl>${r.g ? dispersion(r.g) : ''}${r.n ? html`<p class="suave">${r.n}</p>` : ''}`;
+}
+// Convierte los campos a números dentro de v. Devuelve el aviso del primer valor que falta o no sirve.
+function leerCampos(v) {
   for (const { k, t, u, o, v: x } of campos()) {
     if (Array.isArray(u) || o === 't') { v[k] = x; continue; }
     if (o === 'p') { v[k] = leerPuntos(x); continue; }
@@ -143,9 +155,43 @@ function calcular() {
     if (!Number.isFinite(v[k])) return falta(`No se entiende el valor de ${t}. Usa por ejemplo 4.7k, 100n o 10m.`);
     if (o !== 's' && !(v[k] > 0)) return falta(`${t}: usa un valor mayor que 0.`);
   }
-  const r = def.f(v);
-  if (r.error) return html`<p class="cuidado">${r.error}</p>`;
-  return html`<dl class="res">${r.r.map(([t, x, c]) => fila(t, x, c))}</dl>${r.g ? dispersion(r.g) : ''}${r.n ? html`<p class="suave">${r.n}</p>` : ''}`;
+}
+
+// ---------- Esquema interactivo ----------
+const UNIDADES = { vin: 'V', r1: 'Ω', r2: 'Ω', rl: 'Ω', ov: 'V', oi: 'A', or: 'Ω', op: 'W', f: 'Hz', zr: 'Ω', zl: 'H', zc: 'F', fr: 'Ω' };
+const PREFIJO = ['V', 'A', 'Ω', 'F', 'H', 'W', 'Hz', 's', 'A/V²'];
+const conUnidad = (x, u) => (!Number.isFinite(x) ? '' : PREFIJO.includes(u) ? mostrar(x, u) : `${Number(x.toPrecision(4))}${u === '%' ? '' : ' '}${u}`.trim());
+let foco = null;
+function datos() {
+  const { v, r } = calc[tab] ? { v: { ...V }, r: {} } : ultimo, t = {};
+  if (calc[tab]) for (const k of [...Object.keys(UNIDADES), 'fx']) { v[k] = leer(V[k]); t[k] = conUnidad(v[k], UNIDADES[k] ?? (V.red === 'RC' ? 'F' : 'H')); }
+  else for (const { k, u } of campos()) if (typeof v[k] === 'number') t[k] = conUnidad(v[k], u);
+  return { v, t, r, m: v.m };
+}
+// El esquema se redibuja con cada cambio; la barra solo al tocar otra pieza, para no soltarla mientras se arrastra.
+function verEsquema() {
+  const c = raiz.querySelector('#esq'); if (!c) return;
+  const s = esquema(tab, datos(), foco);
+  c.classList.toggle('viejo', !s);
+  if (s) pintar(c, s);
+  c.parentElement.hidden = !c.firstChild;
+}
+const resultado = () => { pintar(raiz.querySelector('#sal'), calc[tab] ? calc[tab]() : calcular()); verEsquema(); };
+const entrada = () => { const [k, i] = foco.split(':'); return { el: raiz.querySelector(`#datos [name="${k}"]`), i }; };
+const PISTA = 'Toca una pieza o un valor para cambiarlo.';
+function verBarra() {
+  const { el, i } = entrada(), partes = i ? el.value.trim().split(/\s+/) : [el.value], x = leer(partes[i ?? 0]);
+  if (el.tagName !== 'INPUT' || !Number.isFinite(x)) { foco = null; pintar(raiz.querySelector('#barraEsq'), PISTA); el.focus(); return; }
+  const c = calc[tab] ? null : campos().find((f) => f.k === el.name), l = limites(tab, el.name, datos().v, x, c?.o === 's');
+  const nombre = i ? `Componente ${Number(i) + 1}` : el.closest('label').firstChild.textContent.trim();
+  pintar(raiz.querySelector('#barraEsq'), html`<label>${nombre} <input type="range" data-input="barra" min="${l.min}" max="${l.max}" step="${l.paso}" value="${l.log ? Math.log10(x) : x}" data-log="${l.log ? 1 : ''}"></label><button class="btn chico" data-click="escribir">Escribir el valor</button>`);
+}
+function moverBarra(b) {
+  const { el, i } = entrada(), x = b.dataset.log ? Number((10 ** b.value).toPrecision(2)) : Number(Number(b.value).toPrecision(3));
+  const u = el.nextElementSibling.textContent, txt = PREFIJO.includes(u) ? mostrar(x).replace(' ', '').replace('µ', 'u') : String(x);
+  el.value = i ? el.value.trim().split(/\s+/).map((y, j) => (j === Number(i) ? txt : y)).join(' ') : txt;
+  b.setAttribute('aria-valuetext', `${txt} ${u}`);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // Puntos medidos y la recta que mejor se ajusta.
@@ -216,9 +262,12 @@ function dibujar() {
   }
   const volver = html`<a class="volver" href="#/herramientas">Volver a ${GRUPOS[grupo][0]}</a>`, titulo = html`<div class="tituloFicha"><span class="lamina">${dibujo(def.id)}</span><h1>${def.t}</h1></div>`;
   if (!calc[tab] && !def.f) { pintar(raiz, html`${volver}${titulo}${verFicha()}`); return; }
-  pintar(raiz, html`${volver}${titulo}<div class="dosCol calc">${calc[tab]
-    ? html`<section class="tarjeta"><h2>Datos</h2>${formularios[tab]()}${tab === 'colores' ? '' : html`<p class="suave">Prefijos: p, n, u, m, k, M. También sirve 4k7.</p>`}</section><section class="tarjeta" id="sal" aria-live="polite">${calc[tab]()}</section>`
-    : html`<section class="tarjeta">${forma()}</section><div><section class="tarjeta" id="sal" aria-live="polite">${calcular()}</section>${def.guia ? guia() : ''}</div>`}</div>`);
+  foco = null;
+  pintar(raiz, html`${volver}${titulo}<div class="dosCol calc"><section class="tarjeta" id="cajaEsq" hidden><div id="esq"></div><div id="barraEsq" class="suave">${PISTA}</div></section>${calc[tab]
+    ? html`<section class="tarjeta" id="datos"><h2>Datos</h2>${formularios[tab]()}${tab === 'colores' ? '' : html`<p class="suave">Prefijos: p, n, u, m, k, M. También sirve 4k7.</p>`}</section><section class="tarjeta" id="sal" aria-live="polite">${calc[tab]()}</section>`
+    : html`<section class="tarjeta" id="datos">${forma()}</section><div><section class="tarjeta" id="sal" aria-live="polite">${calcular()}</section>${def.guia ? guia() : ''}</div>`}</div>`);
+  verEsquema();
+  const b = raiz.querySelector('#barraEsq'); b.hidden = !raiz.querySelector('#esq [data-k]');
 }
 
 export default {
@@ -234,14 +283,17 @@ export default {
         V[i.name] = i.value;
         // El campo del código de colores inverso está dentro del resultado: se actualiza solo su texto.
         if (i.name === 'ohmios') el.querySelector('#inv').textContent = colInv(K.coloresDeResistencia(leer(V.ohmios), V.n));
-        else pintar(el.querySelector('#sal'), calc[tab]());
+        else resultado();
       },
-      d: (i) => { estado()[i.name] = i.value; store.guardarAjuste('calculos', G); pintar(el.querySelector('#sal'), calcular()); },
+      d: (i) => { estado()[i.name] = i.value; store.guardarAjuste('calculos', G); resultado(); },
+      barra: moverBarra,
       filtro: (i) => { filtro = i.value; pintar(el.querySelector('#lista'), lista()); } },
       change: {
         dsel: (s) => { estado()[s.name] = s.value; store.guardarAjuste('calculos', G); dibujar(); el.querySelector(`select[name="${s.name}"]`).focus(); },
         banda: (s) => { V.bandas[s.dataset.i] = Number(s.value); const i = s.dataset.i; dibujar(); el.querySelector(`select[data-i="${i}"]`).focus(); } },
       click: {
+        foco: (g) => { foco = g.dataset.k; verBarra(); verEsquema(); },
+        escribir: () => { const { el: c } = entrada(); c.focus(); c.select(); },
         grupo: (b) => { grupo = b.dataset.v; filtro = ''; dibujar(); el.querySelector(`[data-click=grupo][data-v=${grupo}]`).focus(); },
         dop: (b) => { estado()[b.dataset.k] = b.dataset.v; store.guardarAjuste('calculos', G); dibujar(); el.querySelector(`[data-click=dop][data-v="${b.dataset.v}"]`).focus(); },
         ejemplo: () => { const e = estado(); G[tab] = Object.fromEntries((def.op ?? []).map(([k]) => [k, e[k]])); store.guardarAjuste('calculos', G); dibujar(); },
